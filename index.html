@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🦞 基金持仓管理面板</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; }
+        .container { max-width: 1400px; margin: 0 auto; }
+        h1 { color: white; margin-bottom: 20px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+        .summary { background: white; padding: 20px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        .summary h2 { color: #666; font-size: 16px; margin-bottom: 10px; }
+        .summary .value { font-size: 36px; font-weight: bold; color: #333; }
+        .summary .profit { font-size: 20px; margin-top: 5px; }
+        .profit.up { color: #e74c3c; }
+        .profit.down { color: #27ae60; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+        .tab { background: rgba(255,255,255,0.3); color: white; border: none; padding: 12px 25px; border-radius: 8px; cursor: pointer; }
+        .tab.active { background: white; color: #667eea; }
+        .panel { background: white; border-radius: 12px; padding: 20px; margin-bottom: 20px; display: none; }
+        .panel.active { display: block; }
+        .fund-item { display: flex; align-items: center; padding: 15px; margin-bottom: 10px; background: #f8f9fa; border-radius: 8px; }
+        .fund-code { font-weight: bold; }
+        .fund-name { color: #666; font-size: 14px; }
+        .fund-data { text-align: right; margin-left: 20px; }
+        .fund-growth.up { color: #e74c3c; }
+        .fund-growth.down { color: #27ae60; }
+        .btn { background: #667eea; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; }
+        .btn-buy { background: #e74c3c; }
+        .btn-sell { background: #27ae60; }
+        .form-row { display: flex; gap: 15px; margin-bottom: 15px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group input, .form-group select { padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+        .refresh-btn { position: fixed; bottom: 30px; right: 30px; background: #2ecc71; color: white; border: none; padding: 15px 25px; border-radius: 50px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🦞 基金持仓管理面板</h1>
+        <div class="summary">
+            <h2>总持仓</h2>
+            <div class="value" id="total-value">¥0.00</div>
+            <div class="profit" id="total-profit">平均收益：0.00%</div>
+        </div>
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab('funds')">📊 持仓基金</button>
+            <button class="tab" onclick="switchTab('trade')">💹 交易操作</button>
+            <button class="tab" onclick="switchTab('history')">📝 操作记录</button>
+            <button class="tab" onclick="switchTab('settings')">⚙️ 基金配置</button>
+        </div>
+        <div class="panel active" id="panel-funds"><h3>📊 持仓基金</h3><div id="funds-list"></div></div>
+        <div class="panel" id="panel-trade">
+            <h3>💹 交易操作</h3>
+            <div class="form-row">
+                <div class="form-group"><label>基金</label><select id="trade-code"></select></div>
+                <div class="form-group"><label>类型</label><select id="trade-type"><option value="buy">加仓</option><option value="sell">减仓</option></select></div>
+                <div class="form-group"><label>金额</label><input type="number" id="trade-amount" onchange="calcShares()"></div>
+                <div class="form-group"><label>净值</label><input type="number" id="trade-price" onchange="calcShares()"></div>
+                <div class="form-group"><label>份额</label><input type="number" id="trade-shares" readonly></div>
+                <div class="form-group"><label>&nbsp;</label><button class="btn" onclick="addTrade()">确认</button></div>
+            </div>
+        </div>
+        <div class="panel" id="panel-history"><h3>📝 操作记录</h3><div id="operations-list"></div></div>
+        <div class="panel" id="panel-settings"><h3>⚙️ 基金配置</h3><button class="btn" onclick="showAddFundModal()">➕ 添加基金</button><div id="settings-list"></div></div>
+    </div>
+    <button class="refresh-btn" onclick="loadData()">🔄 刷新</button>
+    <div id="fund-modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);align-items:center;justify-content:center;">
+        <div style="background:white;padding:30px;border-radius:12px;max-width:500px;width:90%;">
+            <h3>添加基金</h3>
+            <div class="form-row"><div class="form-group"><label>代码</label><input type="text" id="modal-code"></div><div class="form-group"><label>名称</label><input type="text" id="modal-name"></div></div>
+            <div class="form-row"><div class="form-group"><label>成本</label><input type="number" id="modal-cost"></div><div class="form-group"><label>份额</label><input type="number" id="modal-shares"></div></div>
+            <button class="btn" onclick="saveFund()">保存</button>
+            <button class="btn" style="background:#999" onclick="document.getElementById('fund-modal').style.display='none'">取消</button>
+        </div>
+    </div>
+    <script>
+        let funds=JSON.parse(localStorage.getItem('fund_config'))||[{code:'008702',name:'华夏黄金 ETF 联接 C',cost:2.5885,shares:1962.13},{code:'025857',name:'华夏电网设备 ETF 联接 C',cost:1.3472,shares:1229.61},{code:'020274',name:'富国细分化工 ETF 联接 C',cost:1.5181,shares:1462.34},{code:'021034',name:'易方达储能电池 ETF 联接 C',cost:1.8553,shares:45.39},{code:'023037',name:'中欧资源精选混合 C',cost:2.1667,shares:1736.33}];
+        let ops=JSON.parse(localStorage.getItem('fund_operations'))||[];
+        function switchTab(t){document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));event.target.classList.add('active');document.getElementById('panel-'+t).classList.add('active');if(t==='funds'||t==='trade')loadData();}
+        async function fetchFund(code){return new Promise(r=>{let s=document.createElement('script');let c='cb_'+code+Date.now();window[c]=d=>{r({v:parseFloat(d.gsz||0),g:parseFloat(d.gszzl||0)});delete window[c];s.remove();};s.src='http://fundgz.1234567.com.cn/js/'+code+'.js';document.head.appendChild(s);setTimeout(()=>{if(window[c]){r(null);delete window[c];s.remove();}},5000);});}
+        async function loadData(){let html='',tv=0,tp=0;for(let f of funds){let d=await fetchFund(f.code);let v=d?d.v:f.cost,g=d?d.g:0,p=((v-f.cost)/f.cost)*100,cv=f.shares*v;tv+=cv;tp+=p*cv;html+=`<div class="fund-item"><div style="flex:1"><div class="fund-code">${f.code}</div><div class="fund-name">${f.name}</div></div><div class="fund-data"><div>${v.toFixed(4)}</div><div class="fund-growth ${g>=0?'up':'down'}">${g>=0?'📈':'📉'}${g.toFixed(2)}%</div><div>收益：${p.toFixed(2)}%</div></div><div style="margin-left:20px"><button class="btn btn-buy" onclick="quickTrade('${f.code}','buy')">加仓</button><button class="btn btn-sell" onclick="quickTrade('${f.code}','sell')">减仓</button></div></div>`;}document.getElementById('funds-list').innerHTML=html;document.getElementById('total-value').textContent='¥'+tv.toFixed(2);document.getElementById('total-profit').textContent='平均收益：'+(tp/tv).toFixed(2)+'%';updateTradeDropdown();}
+        function updateTradeDropdown(){let s=document.getElementById('trade-code');s.innerHTML=funds.map(f=>`<option value="${f.code}">${f.code} ${f.name}</option>`).join('');document.getElementById('trade-price').value=funds[0].cost;calcShares();}
+        function calcShares(){let a=parseFloat(document.getElementById('trade-amount').value)||0;let p=parseFloat(document.getElementById('trade-price').value)||0;document.getElementById('trade-shares').value=a&&p?(a/p).toFixed(2):'';}
+        function quickTrade(c,t){switchTab('trade');document.getElementById('trade-code').value=c;document.getElementById('trade-type').value=t;updateTradeDropdown();}
+        function addTrade(){let c=document.getElementById('trade-code').value,t=document.getElementById('trade-type').value,a=parseFloat(document.getElementById('trade-amount').value),s=parseFloat(document.getElementById('trade-shares').value),p=parseFloat(document.getElementById('trade-price').value);if(!c||!a||!s||!p){alert('填完整');return;}let fi=funds.findIndex(f=>f.code===c);if(fi===-1){alert('未找到');return;}if(t==='buy'){let oc=funds[fi].cost,os=funds[fi].shares;funds[fi].shares=os+s;funds[fi].cost=(oc*os+p*s)/(os+s);}else{if(s>funds[fi].shares){alert('份额不足');return;}funds[fi].shares-=s;}localStorage.setItem('fund_config',JSON.stringify(funds));ops.unshift({time:new Date().toLocaleString(),code:c,type:t==='buy'?'加仓':'减仓',amount:a,shares:s,price:p});localStorage.setItem('fund_operations',JSON.stringify(ops));alert('已记录');document.getElementById('trade-amount').value='';document.getElementById('trade-shares').value='';loadData();renderOps();renderSettings();}
+        function renderOps(){let c=document.getElementById('operations-list');if(ops.length===0){c.innerHTML='<div style="text-align:center;color:#999;padding:40px">暂无记录</div>';return;}c.innerHTML=ops.map((o,i)=>`<div style="display:flex;padding:10px;background:#f8f9fa;margin-bottom:8px;border-radius:6px"><div style="color:#999;width:160px">${o.time}</div><div style="font-weight:bold;width:100px">${o.code}</div><div style="color:${o.type==='加仓'?'#e74c3c':'#27ae60'};width:70px;font-weight:bold">${o.type}</div><div style="flex:1;color:#666">${o.shares.toFixed(2)}份×${o.price.toFixed(4)}=¥${o.amount.toFixed(2)}</div><div style="color:#999;cursor:pointer;margin-left:15px" onclick="delOp(${i})">🗑️</div></div>`).join('');}
+        function delOp(i){if(confirm('确定删除？')){ops.splice(i,1);localStorage.setItem('fund_operations',JSON.stringify(ops));renderOps();}}
+        function renderSettings(){let c=document.getElementById('settings-list');c.innerHTML=funds.map((f,i)=>`<div style="display:flex;padding:15px;background:#f8f9fa;margin-bottom:10px;border-radius:8px;align-items:center"><div style="flex:1"><div style="font-weight:bold">${f.code}</div><div style="color:#666;font-size:14px">${f.name}</div></div><div style="margin-right:20px"><div>成本：¥${f.cost.toFixed(4)}</div><div>份额：${f.shares.toFixed(2)}</div></div><button class="btn" onclick="editFund(${i})">编辑</button><button class="btn" style="background:#999;margin-left:10px" onclick="delFund(${i})">删除</button></div>`).join('');}
+        function showAddFundModal(){document.getElementById('modal-code').value='';document.getElementById('modal-name').value='';document.getElementById('modal-cost').value='';document.getElementById('modal-shares').value='';document.getElementById('fund-modal').style.display='flex';window.editIdx=null;}
+        function editFund(i){let f=funds[i];document.getElementById('modal-code').value=f.code;document.getElementById('modal-code').disabled=true;document.getElementById('modal-name').value=f.name;document.getElementById('modal-cost').value=f.cost;document.getElementById('modal-shares').value=f.shares;document.getElementById('fund-modal').style.display='flex';window.editIdx=i;}
+        function saveFund(){let c=document.getElementById('modal-code').value.trim(),n=document.getElementById('modal-name').value.trim(),co=parseFloat(document.getElementById('modal-cost').value),s=parseFloat(document.getElementById('modal-shares').value);if(!c||!n||!co||!s){alert('填完整');return;}if(window.editIdx!==null){funds[window.editIdx].name=n;funds[window.editIdx].cost=co;funds[window.editIdx].shares=s;}else{if(funds.find(f=>f.code===c)){alert('已存在');return;}funds.push({code:c,name:n,cost:co,shares:s});}localStorage.setItem('fund_config',JSON.stringify(funds));document.getElementById('fund-modal').style.display='none';document.getElementById('modal-code').disabled=false;renderSettings();loadData();alert('保存成功！');}
+        function delFund(i){if(confirm('确定删除？')){funds.splice(i,1);localStorage.setItem('fund_config',JSON.stringify(funds));renderSettings();loadData();}}
+        renderOps();renderSettings();loadData();setInterval(loadData,60000);
+    </script>
+</body>
+</html>
